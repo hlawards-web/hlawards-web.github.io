@@ -1,4 +1,4 @@
-name: Deploy HL Awards public preview
+name: Deploy HL Awards
 on:
   push:
     branches: [main]
@@ -19,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: actions/configure-pages@v5
+        id: pages
       - name: Validate and unpack public preview
         run: |
           cat public-preview.part0{0,1,2,3} > /tmp/hl-preview.zip
@@ -27,9 +28,44 @@ jobs:
           test -f _site/index.html
           grep -q '^Disallow: /$' _site/robots.txt
           grep -q noindex _site/index.html
+      - name: Restore and verify production files
+        env:
+          PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          test "${PAGES_BASE_URL%/}" = https://hlawards.com
+          python - _site <<'PYCODE'
+          from hashlib import sha256
+          from pathlib import Path
+          from urllib.parse import urlsplit, unquote
+          from xml.etree import ElementTree as ET
+          import sys
+          
+          site = Path(sys.argv[1])
+          site_url = 'hlawards.com'
+          indexable = set()
+          for loc in ET.parse(site / 'sitemap.xml').getroot().findall('.//{*}loc'):
+              uri = urlsplit(loc.text)
+              assert uri.scheme == 'https' and uri.netloc == site_url and uri.path.endswith('/') and not uri.query
+              indexable.add(unquote(uri.path).lstrip('/') + 'index.html')
+          assert len(indexable) == 1722
+          test_tag = b'<meta name="robots" content="noindex, nofollow">'
+          normal_noindex = b'<meta name="robots" content="noindex,follow">'
+          html_paths = list(site.rglob('*.html'))
+          assert len(html_paths) == 1778
+          for file in html_paths:
+              data = file.read_bytes()
+              assert data.count(test_tag) == 1
+              file.write_bytes(data.replace(test_tag, b'' if file.relative_to(site).as_posix() in indexable else normal_noindex, 1))
+          (site / 'robots.txt').write_bytes(b'User-agent: *\nDisallow: /internal/\nDisallow: /admin/\nDisallow: /api/\nDisallow: /private/\nDisallow: /working/\nDisallow: /.\nAllow: /.well-known/\n\nSitemap: https://hlawards.com/sitemap.xml\n')
+          (site / '.nojekyll').write_bytes(b'')
+          items = {x.relative_to(site).as_posix():sha256(x.read_bytes()).digest() for x in site.rglob('*') if x.is_file()}
+          assert len(items) == 2050
+          actual = sha256(b''.join(k.encode()+b'\0'+items[k] for k in sorted(items))).hexdigest()
+          assert actual == '750f65a19eeef39069a575510571bf5abfcf6acc82ab093a29a2f1a472e306af', actual
+          PYCODE
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
-      - name: Deploy preview
+      - name: Deploy production
         id: deployment
         uses: actions/deploy-pages@v4
