@@ -1,0 +1,35 @@
+name: Deploy HL Awards public preview
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages-preview
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/configure-pages@v5
+      - name: Validate and unpack public preview
+        run: |
+          cat public-preview.part0{0,1,2,3} > /tmp/hl-preview.zip
+          echo '8c7faed5fbe2bee4f224da1e7ed5de4e6f3a99ece4af0d3eb83bee6c7ee08763  /tmp/hl-preview.zip' | sha256sum -c
+          unzip -q /tmp/hl-preview.zip -d _site
+          test -f _site/index.html
+          grep -q '^Disallow: /$' _site/robots.txt
+          grep -q noindex _site/index.html
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - name: Deploy preview
+        id: deployment
+        uses: actions/deploy-pages@v4
