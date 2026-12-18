@@ -1,0 +1,50 @@
+name: HL Awards connectivity diagnostic
+on:
+  push:
+    branches:
+      - diagnostics/hlawards-20261219
+    paths:
+      - .github/workflows/hlawards-connectivity.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-read-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check published website without changing it
+        run: |
+          python3 - <<'PY'
+          from urllib.request import urlopen, Request
+          from urllib.error import URLError
+          from urllib.parse import urlparse
+          from hashlib import sha256
+          from html import unescape
+          import re, socket
+          from xml.etree import ElementTree as ET
+          base = 'https://hlawards.com'
+          print('EXECUTION_OK')
+          try:
+              print('PUBLIC_DNS:', sorted({x[4][0] for x in socket.getaddrinfo('hlawards.com', 443, type=socket.SOCK_STREAM)}))
+          except OSError as e:
+              print('DNS_ERROR:', type(e).__name__)
+          for path in ('/', '/robots.txt', '/sitemap.xml'):
+              try:
+                  with urlopen(Request(base + path, headers={'User-Agent':'HL-Awards owner connectivity check'}), timeout=15) as response:
+                      data = response.read(4000000)
+                      print(path, 'HTTP', response.status, 'final host:', urlparse(response.url).hostname, 'bytes:', len(data), 'sha256:', sha256(data).hexdigest())
+                      content = data.decode('utf-8', errors='replace')
+                      if path == '/':
+                          title = re.search(r'<title[^>]*>(.*?)</title>', content, re.I | re.S)
+                          print('PUBLIC_TITLE:', unescape(title.group(1).strip())[:180] if title else '(missing)')
+                          print('WORDPRESS_MARKERS:', bool(re.search(r'wp-content/|wp-includes/|api.w.org', content, re.I)))
+                          print('HAS_FREE_PARTICIPATION:', 'бесплат' in content.lower())
+                          print('HAS_SEASON_2027:', '2027' in content)
+                      if path == '/robots.txt':
+                          print('ROBOTS_DISALLOW_ALL_LITERAL:', bool(re.search(r'^Disallow:\s*/\s*$', content, re.M | re.I)))
+                      if path == '/sitemap.xml':
+                          print('SITEMAP_URLS:', len(ET.fromstring(data).findall('.//{*}loc')))
+              except Exception as e:
+                  print(path, 'ERROR', type(e).__name__, str(e)[:200])
+          PY
