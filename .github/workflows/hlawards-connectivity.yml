@@ -56,4 +56,21 @@ jobs:
                       print('SSH_REACHABLE:', host, 'SSH_PROTOCOL:', banner.startswith('SSH-'))
               except OSError as e:
                   print('SSH_UNAVAILABLE:', host, type(e).__name__)
+          import ftplib, ssl
+          for host in ('hlawards.com', 'server35.hosting.reg.ru'):
+              try:
+                  ftp = ftplib.FTP_TLS(context=ssl.create_default_context(), timeout=10)
+                  ftp.connect(host, 21)
+                  ftp.auth()
+                  print('CERTIFICATE_VERIFIED_FTPS:', host, ftp.sock.version())
+                  ftp.close()
+              except Exception as e:
+                  print('FTPS_NOT_VERIFIED:', host, type(e).__name__, str(e)[:160])
           PY
+      - name: Check existing dedicated deployment configuration
+        env:
+          READY_SFTP: ${{ secrets.REG_SFTP_PRIVATE_KEY != '' && secrets.REG_SSH_KNOWN_HOSTS != '' }}
+          READY_FTPS: ${{ secrets.HL_FTPS_CREDENTIALS != '' }}
+        run: |
+          if [ "$READY_SFTP" = true ]; then echo "Dedicated SSH configuration present"; else echo "Dedicated SSH configuration absent"; fi
+          if [ "$READY_FTPS" = true ]; then echo "Dedicated FTPS configuration present"; else echo "Dedicated FTPS configuration absent"; fi
