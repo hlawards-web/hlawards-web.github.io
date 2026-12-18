@@ -154,6 +154,7 @@ def main():
             ftp.prot_p()
             ftp.set_pasv(True)
             ftp.cwd("/")
+            ftp.voidcmd("TYPE I")
             verify_transfer(ftp)
         finally:
             ftp.close()
