@@ -47,4 +47,13 @@ jobs:
                           print('SITEMAP_URLS:', len(ET.fromstring(data).findall('.//{*}loc')))
               except Exception as e:
                   print(path, 'ERROR', type(e).__name__, str(e)[:200])
+          print('SSH_READ_ONLY_PROBE (no login or passwords)')
+          for host in ('hlawards.com', 'server35.hosting.reg.ru'):
+              try:
+                  with socket.create_connection((host, 22), timeout=8) as sock:
+                      sock.settimeout(4)
+                      banner = sock.recv(256).decode('ascii', errors='replace').strip()
+                      print('SSH_REACHABLE:', host, 'SSH_PROTOCOL:', banner.startswith('SSH-'))
+              except OSError as e:
+                  print('SSH_UNAVAILABLE:', host, type(e).__name__)
           PY
